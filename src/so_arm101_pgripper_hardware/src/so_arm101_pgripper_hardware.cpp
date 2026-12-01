@@ -115,7 +115,12 @@ CallbackReturn SoArm101PgripperHardwareInterface::on_init(const hardware_interfa
       return CallbackReturn::ERROR;
     }
 
-    if (const auto result = communication_protocol_->disable_torque(joint_ids_[i]); !result) {
+    // EEPROM stays locked: the writes below take effect in RAM at once. Unlocked, each changed value is
+    // flashed, and the servo replies after the driver's 5 ms read timeout.
+    if (const auto result = communication_protocol_->set_torque(joint_ids_[i], false).and_then([&] {
+          return communication_protocol_->lock_eprom(joint_ids_[i]);
+        });
+        !result) {
       spdlog::error("Joint '{}' disable torque -> {}", joint.name, result.error());
       return CallbackReturn::ERROR;
     }
@@ -138,6 +143,8 @@ CallbackReturn SoArm101PgripperHardwareInterface::on_init(const hardware_interfa
     for (const auto& [parameter_name, address] : {std::pair{"range_min", SMS_STS_MIN_ANGLE_LIMIT_L},
                                                   {"range_max", SMS_STS_MAX_ANGLE_LIMIT_L},
                                                   {"max_torque_limit", SMS_STS_MAX_TORQUE_L},
+                                                  // the live limit: copied from the EEPROM one only at power-on
+                                                  {"max_torque_limit", SMS_STS_TORQUE_LIMIT_L},
                                                   {"protection_current", SMS_STS_PROTECTION_CURRENT_L}}) {
       if (const auto it = params.find(parameter_name); it != params.end()) {
         std::array<uint8_t, 2> buffer{};
@@ -156,10 +163,6 @@ CallbackReturn SoArm101PgripperHardwareInterface::on_init(const hardware_interfa
         spdlog::error("Joint '{}' write homing_offset -> {}", joint.name, result.error());
         return CallbackReturn::ERROR;
       }
-    }
-    if (const auto result = communication_protocol_->lock_eprom(joint_ids_[i]); !result) {
-      spdlog::error("Joint '{}' lock EEPROM -> {}", joint.name, result.error());
-      return CallbackReturn::ERROR;
     }
     if (!joint.command_interfaces.empty()) {
       if (const auto result = communication_protocol_->set_torque(joint_ids_[i], true); !result) {
