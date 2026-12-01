@@ -61,7 +61,7 @@ def test_srdf_defines_a_five_joint_chain_and_one_joint_gripper():
         state.attrib["name"]: float(state.find("joint").attrib["value"])
         for state in root.findall("group_state[@group='gripper']")
     }
-    assert states == {"open": 0.0, "closed": 2.2028}
+    assert states == {"open": 0.0, "close": 2.2028}
 
 
 def test_srdf_zero_state_stays_inside_the_calibrated_shoulder_limit():
